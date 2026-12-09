@@ -18,3 +18,4 @@ node_modules
 /android/.idea
 .output/
 dist/
+.local-ci/
