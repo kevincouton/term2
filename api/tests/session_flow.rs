@@ -14,6 +14,7 @@ fn backend_is_tmux() -> bool {
 async fn spawn_test_server() -> (String, reqwest::Client) {
     // Default to the native Rust PTY backend. The tests can be run against the
     // legacy tmux backend by setting TERM2_BACKEND=tmux before invoking cargo test.
+    isolate_config_dir();
     let state = Arc::new(term2_api::state::AppState::new());
     let app = term2_api::app::create(state);
 
@@ -103,4 +104,19 @@ async fn create_nushell_session_and_exchange_io_over_websocket() {
         return;
     }
     websocket_echo_profile("nushell", "term2-nu-ws-ok").await;
+}
+
+/// Point TERM2_CONFIG_DIR at a per-process temp dir so integration tests
+/// never read or write the developer's (or CI host's) real term2 config:
+/// SessionManager persists sessions to $TERM2_CONFIG_DIR/sessions.json, and
+/// a leftover entry from a crashed run makes create_duplicate_session-style
+/// tests fail on every subsequent run.
+fn isolate_config_dir() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let dir = std::env::temp_dir().join(format!("term2-test-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create isolated term2 config dir");
+        std::env::set_var("TERM2_CONFIG_DIR", &dir);
+    });
 }
